@@ -1,0 +1,6 @@
+# shell 脚本与配置必须保持 LF，否则在路由器上会因 \r 报错
+*.sh text eol=lf
+60-samba-gui-autoscan text eol=lf
+samba-gui.sh text eol=lf
+*.json text eol=lf
+*.js text eol=lf
