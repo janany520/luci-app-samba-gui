@@ -156,8 +156,8 @@ autoscan)
 	# 扫描外置存储，为每个未共享的挂载点生成只读开放前的基础共享
 	# 注意：绝不共享内置存储(/、/rom、/overlay、/tmp 等)，防止误删路由器文件
 	# 去重：同名共享跳过 + 同路径共享跳过（手动共享过的路径绝不重复生成）
-	# 开关：仅当 disable_auto_share='0'（显式取消勾选"关闭自动共享"）时才允许自动共享
-	[ "$(uci -q get samba4.@samba[0].disable_auto_share)" = "0" ] || err "自动共享未开启（默认关闭）"
+	# 开关：默认开启自动共享；仅当 disable_auto_share='1'（勾选"关闭自动共享外置硬盘"）时关闭
+	[ "$(uci -q get samba4.@samba[0].disable_auto_share)" = "1" ] && err "自动共享已关闭（勾选了「关闭自动共享外置硬盘」）"
 	command -v uci >/dev/null 2>&1 || err "未找到 uci"
 	tmpf=$(mktemp /tmp/samba-gui.XXXXXX) || err "内部错误"
 	ext_mounts > "$tmpf"
