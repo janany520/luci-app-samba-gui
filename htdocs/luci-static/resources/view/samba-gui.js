@@ -14,7 +14,7 @@
  *     访问方式（登录访问/需要账号密码/仅游客可访问）、高级选项默认折叠
  *   - 权限智能联动（只读锁定写掩码；账号方式才可选用户；落盘值强制纠正）
  *   - 内置用户管理（共享用户: 添加/删除/修改密码，成功提示可直接选用"需要账号密码"）
- *   - 自动共享外置存储（保存时立即扫描；热插拔由 hotplug 自动生成；内置存储绝不自动共享）
+ *   - 自动共享外置存储（默认关闭；「关闭插入的存储设备自动共享」取消勾选才开启。保存时立即扫描；热插拔由 hotplug 自动生成；内置存储绝不自动共享；已分享路径绝不重复生成）
  *   - 共享目录列表为表格（序号/名称+U盘自动共享徽章/目录/权限/方式/掩码/允许用户/操作）
  *   - 通用设置保留原版全部选项（接口/调优/同步I/O/macOS/SMBv1/Netbios/AD DC/Winbind/模板编辑）
  *
@@ -37,7 +37,7 @@ var HELPER_OK = true;
 var GEN_KEYS_TEXT = [ 'workgroup', 'description', 'interface' ];
 var GEN_KEYS_FLAG = [ 'enable_extra_tuning', 'disable_async_io', 'macos',
 	'allow_legacy_protocols', 'disable_netbios', 'disable_ad_dc',
-	'disable_winbind', 'auto_share' ];
+	'disable_winbind', 'disable_auto_share' ];
 
 /* ---------------- 辅助脚本调用 ---------------- */
 
@@ -597,7 +597,7 @@ function renderSharesArea() {
 
 	if (!SHARES.length) {
 		sharesArea.appendChild(E('div', { 'class': 'sg-empty' },
-			'还没有共享目录。点击下方「＋添加共享」，或打开通用设置里的「自动共享」。'));
+			'还没有共享目录。点击下方「＋添加共享」，或到通用设置取消勾选「关闭插入的存储设备自动共享」以开启自动共享。'));
 	} else {
 		var thead = E('tr', {}, [
 			E('th', {}, '序号'), E('th', {}, '共享名称'), E('th', {}, '共享目录'),
@@ -773,13 +773,13 @@ function fieldText(key, label, hint, placeholder) {
 	]);
 }
 
-function fieldFlag(key, label, hint) {
+function fieldFlag(key, label, hint, defaultOn) {
 	var cb = E('input', { 'type': 'checkbox' });
-	cb.checked = (GEN[key] === '1');
+	cb.checked = (defaultOn ? GEN[key] !== '0' : GEN[key] === '1');
 	cb.addEventListener('change', function() {
 		GEN[key] = this.checked ? '1' : '0';
 		markDirty();
-		if (key === 'auto_share' && this.checked && !AUTO_SHARE_WAS_ON)
+		if (key === 'disable_auto_share' && !this.checked && !AUTO_SHARE_WAS_ON)
 			notifyInfo('已开启自动共享: 点击「保存并应用」后会立即扫描已挂载的U盘并生成共享；以后插入U盘也会自动生成（在共享目录列表中带蓝色「U盘自动共享」标记）。内置存储绝不自动共享。');
 	});
 	return E('div', { 'class': 'sg-flag' }, [
@@ -961,7 +961,7 @@ function applyAll() {
 	});
 
 	chain = chain.then(function() {
-		if (GEN.auto_share === '1')
+		if (GEN.disable_auto_share === '0')
 			return callGui('autoscan').then(function() {
 				return loadSharesFromUci();
 			});
@@ -969,7 +969,7 @@ function applyAll() {
 
 	chain = chain.then(function() {
 		DIRTY = false;
-		AUTO_SHARE_WAS_ON = (GEN.auto_share === '1');
+		AUTO_SHARE_WAS_ON = (GEN.disable_auto_share === '0');
 		updateDirtyBar();
 		renderSharesArea();
 		notifyInfo('✓ 配置已保存并生效（samba 已重新加载）');
@@ -1057,7 +1057,7 @@ function loadGenFromUci() {
 			TEMPLATE_ORIG = TEMPLATE_TEXT;
 			loadGenFromUci();
 			loadSharesFromUci();
-			AUTO_SHARE_WAS_ON = (GEN.auto_share === '1');
+			AUTO_SHARE_WAS_ON = (GEN.disable_auto_share === '0');
 		});
 	},
 
@@ -1068,8 +1068,9 @@ function loadGenFromUci() {
 				fieldText('workgroup', '工作组 Workgroup', null, 'WORKGROUP'),
 				fieldText('description', '描述 Description', null, 'Samba on OpenWRT'),
 				fieldText('interface', '监听接口', '留空则监听 lan；多个接口用逗号分隔，如 lan,wan'),
-				fieldFlag('auto_share', '插入的U盘/移动硬盘自动共享给局域网',
-					'开启后，插入U盘/移动硬盘会自动生成共享并显示在下方「共享目录列表」中（带蓝色「U盘自动共享」标记）。只共享外置硬盘，内置存储绝不自动共享，防止误删路由器文件；已手动共享过的路径不会重复生成。'),
+				fieldFlag('disable_auto_share', '关闭插入的存储设备自动共享',
+					'勾选（默认）= 关闭自动共享：插入U盘/移动硬盘不会自动生成共享。取消勾选 = 开启自动共享：插入的U盘/移动硬盘会自动生成共享并显示在下方「共享目录列表」中（带蓝色「U盘自动共享」标记）。只共享外置硬盘，内置存储绝不自动共享，防止误删路由器文件；已手动共享过的路径不会重复生成。',
+					true),
 				fieldFlag('enable_extra_tuning', '启用额外调优', '社区经验调优参数，可提升写入速度（多客户端同时写同一文件时不建议）'),
 				fieldFlag('disable_async_io', '强制同步 I/O', '低端设备上可能反而更快'),
 				fieldFlag('macos', 'macOS 兼容', '启用 Apple AAPL 扩展与 macOS 兼容选项'),
