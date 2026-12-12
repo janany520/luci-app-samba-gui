@@ -1120,7 +1120,8 @@ function loadGenFromUci() {
 
 		/* --- 模板编辑卡片 --- */
 		var tmplArea = E('textarea', {
-			'class': 'cbi-input-textarea', 'rows': 18, 'spellcheck': 'false'
+			'class': 'cbi-input-textarea', 'rows': 18, 'spellcheck': 'false',
+			'style': 'width:100%; max-width:100%; box-sizing:border-box; resize:vertical'
 		});
 		tmplArea.value = TEMPLATE_TEXT;
 		tmplArea.addEventListener('input', function() {
