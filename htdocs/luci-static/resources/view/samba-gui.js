@@ -135,10 +135,10 @@ function maskLabel(m) {
 /* ---------------- 样式 ---------------- */
 
 var CSS = [
-	'.sg-wrap { max-width: 1000px; overflow-x: auto; }',
+	'.sg-wrap { max-width: 1000px; margin: 0 auto; }',
 	'.sg-card { background: rgba(63,81,181,0.04); border: 1px solid rgba(63,81,181,0.25);',
 	'  border-left: 4px solid #3f51b5; border-radius: 10px; padding: 14px 16px; margin: 0 0 16px 0;',
-	'  box-shadow: 0 1px 3px rgba(0,0,0,0.08); min-width: 640px; }',
+	'  box-shadow: 0 1px 3px rgba(0,0,0,0.08); }',
 	'.sg-card > h3, .sg-card > summary > h3 { margin: 0; color: #283593; display: inline; }',
 	'.sg-card > summary { cursor: pointer; list-style: none; outline: none; }',
 	'.sg-card > summary::-webkit-details-marker { display: none; }',
@@ -152,7 +152,7 @@ var CSS = [
 	'.sg-row { display: flex; align-items: center; padding: 6px 0; border-bottom: 1px dashed rgba(0,0,0,0.1); gap: 10px; flex-wrap: wrap; }',
 	'.sg-row:last-child { border-bottom: none; }',
 	'.sg-row .grow { flex: 1 1 auto; }',
-	'.sg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px 18px; }',
+	'.sg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px,100%), 1fr)); gap: 8px 18px; }',
 	'.sg-field label { display: block; font-weight: bold; margin-bottom: 2px; }',
 	'.sg-field input[type="text"], .sg-field input[type="password"] { width: 100%; box-sizing: border-box; }',
 	'.sg-flag { display: flex; align-items: flex-start; gap: 6px; }',
@@ -164,9 +164,9 @@ var CSS = [
 	'.sg-pill:hover { border-color: #3f51b5; }',
 	'.sg-pill.sel { border-color: #3f51b5; background: rgba(63,81,181,0.15); color: #283593; font-weight: bold; }',
 	'.sg-pathrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }',
-	'.sg-pathrow input { flex: 1 1 260px; box-sizing: border-box; }',
+	'.sg-pathrow input { flex: 1 1 200px; box-sizing: border-box; min-width: 0; }',
 	'.sg-dirlist { max-height: 320px; overflow-y: auto; border: 1px solid rgba(0,0,0,0.15);',
-	'  border-radius: 6px; margin: 8px 0; min-width: 480px; }',
+	'  border-radius: 6px; margin: 8px 0; width: 100%; box-sizing: border-box; }',
 	'.sg-group-h { padding: 5px 10px; background: rgba(63,81,181,0.12); color: #283593;',
 	'  font-weight: bold; font-size: 92%; position: sticky; top: 0; }',
 	'.sg-dir { padding: 6px 12px; cursor: pointer; display: flex; gap: 8px; align-items: center; }',
@@ -176,41 +176,67 @@ var CSS = [
 	'.sg-crumb { font-weight: bold; padding: 6px 10px; background: rgba(0,0,0,0.05);',
 	'  border-radius: 6px; word-break: break-all; }',
 	'.sg-applybar { position: sticky; bottom: 0; background: inherit; padding: 10px 4px;',
-	'  border-top: 2px solid rgba(63,81,181,0.4); display: flex; gap: 14px; align-items: center; min-width: 640px; }',
+	'  border-top: 2px solid rgba(63,81,181,0.4); display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }',
 	'.sg-users-pick { border: 1px dashed rgba(0,0,0,0.2); border-radius: 6px; padding: 8px 10px; }',
 	'.sg-users-pick label { display: inline-block; margin-right: 16px; }',
 	'.sg-users-pick input[type="checkbox"] { width: 16px; height: 16px; margin: 0 4px 0 0;',
 	'  vertical-align: -3px; accent-color: #3f51b5; cursor: pointer; }',
 	'.sg-modal-body { min-width: 520px; max-width: 680px; }',
 	'.sg-divider { border: none; border-top: 1px dashed rgba(0,0,0,0.15); margin: 12px 0; }',
+	'.sg-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }',
 	'.sg-table { width: 100%; border-collapse: collapse; min-width: 760px; }',
 	'.sg-table th, .sg-table td { padding: 7px 9px; border: 1px solid rgba(0,0,0,0.12); text-align: left; font-size: 95%; }',
 	'.sg-table th { background: rgba(63,81,181,0.10); color: #283593; white-space: nowrap; }',
 	'.sg-empty { text-align: center; padding: 14px; border: 1px dashed rgba(0,0,0,0.2);',
-	'  border-radius: 6px; opacity: 0.7; margin: 8px 0; }'
+	'  border-radius: 6px; opacity: 0.7; margin: 8px 0; }',
+	'/* 手机/窄屏适配 */',
+	'@media (max-width: 768px) {',
+	'  .sg-card { padding: 10px 12px; border-radius: 8px; }',
+	'  .sg-grid { grid-template-columns: 1fr; gap: 8px; }',
+	'  .sg-modal-body { min-width: 0; max-width: 100%; }',
+	'  .sg-table { min-width: 620px; font-size: 88%; }',
+	'  .sg-table th, .sg-table td { padding: 5px 6px; }',
+	'  .sg-pill { padding: 4px 12px; }',
+	'  .sg-dirlist { max-height: 45vh; }',
+	'  .sg-users-pick label { display: block; margin: 2px 0; }',
+	'  .sg-applybar { padding: 8px 2px; gap: 8px; }',
+	'}'
 ].join('\n');
 
 /* ---------------- 药丸单选 ---------------- */
 
 function pillSelect(opts, current, cb) {
 	var wrap = E('div', { 'class': 'sg-pills' });
-	var pills = {};
-	function select(v) {
-		Object.keys(pills).forEach(function(k) {
-			pills[k].classList.toggle('sel', k === v);
-		});
-	}
 	opts.forEach(function(o) {
 		var c = E('span', { 'class': 'sg-pill' + (o.v === current ? ' sel' : ''), 'tabindex': '0' }, o.t);
 		c.addEventListener('click', function() {
-			select(o.v);
+			wrap.querySelectorAll('.sg-pill.sel').forEach(function(p) { p.classList.remove('sel'); });
+			c.classList.add('sel');
 			cb(o.v);
 		});
-		pills[o.v] = c;
 		wrap.appendChild(c);
 	});
-	wrap._select = select;
 	return wrap;
+}
+
+/* 在容器中渲染共享用户勾选列表（用户面板/只读可写账号共用） */
+function renderUserChecks(box, arr) {
+	box.innerHTML = '';
+	if (!USERS.length) {
+		box.appendChild(E('div', { 'class': 'sg-hint' },
+			'还没有共享用户，请先在上方「共享用户」里添加账号'));
+		return;
+	}
+	USERS.forEach(function(u) {
+		var cbx = E('input', { 'type': 'checkbox' });
+		cbx.checked = arr.indexOf(u) >= 0;
+		cbx.addEventListener('change', function() {
+			var k = arr.indexOf(u);
+			if (this.checked && k < 0) arr.push(u);
+			else if (!this.checked && k >= 0) arr.splice(k, 1);
+		});
+		box.appendChild(E('label', {}, [ cbx, u ]));
+	});
 }
 
 /* ---------------- 目录选择器 ---------------- */
@@ -395,26 +421,8 @@ function showShareDialog(idx) {
 	var usersBox = E('div', { 'class': 'sg-users-pick', 'style': 'margin-top:6px' });
 
 	function refreshUsersBox() {
-		usersBox.innerHTML = '';
 		usersBox.style.display = (model.auth === 'users') ? '' : 'none';
-		if (model.auth !== 'users') return;
-		if (!USERS.length) {
-			usersBox.appendChild(E('div', { 'class': 'sg-hint' },
-				'还没有共享用户，请先在上方「共享用户」里添加账号'));
-			return;
-		}
-		USERS.forEach(function(u) {
-			var cbx = E('input', { 'type': 'checkbox' });
-			cbx.checked = model.users.indexOf(u) >= 0;
-			cbx.addEventListener('change', function() {
-				if (this.checked) {
-					if (model.users.indexOf(u) < 0) model.users.push(u);
-				} else {
-					model.users = model.users.filter(function(x) { return x !== u; });
-				}
-			});
-			usersBox.appendChild(E('label', {}, [ cbx, u ]));
-		});
+		if (model.auth === 'users') renderUserChecks(usersBox, model.users);
 	}
 	refreshUsersBox();
 
@@ -444,26 +452,8 @@ function showShareDialog(idx) {
 	/* 只读共享的可写账号 (write_list) */
 	var writeBox = E('div', { 'class': 'sg-users-pick', 'style': 'margin-top:6px' });
 	function refreshWriteBox() {
-		writeBox.innerHTML = '';
 		writeBox.style.display = (model.perm !== 'rw') ? '' : 'none';
-		if (model.perm === 'rw') return;
-		if (!USERS.length) {
-			writeBox.appendChild(E('div', { 'class': 'sg-hint' },
-				'还没有共享用户，请先在上方「共享用户」里添加账号'));
-			return;
-		}
-		USERS.forEach(function(u) {
-			var cbx = E('input', { 'type': 'checkbox' });
-			cbx.checked = model.write_users.indexOf(u) >= 0;
-			cbx.addEventListener('change', function() {
-				if (this.checked) {
-					if (model.write_users.indexOf(u) < 0) model.write_users.push(u);
-				} else {
-					model.write_users = model.write_users.filter(function(x) { return x !== u; });
-				}
-			});
-			writeBox.appendChild(E('label', {}, [ cbx, u ]));
-		});
+		if (model.perm !== 'rw') renderUserChecks(writeBox, model.write_users);
 	}
 	refreshWriteBox();
 
@@ -651,7 +641,8 @@ function renderSharesArea() {
 				])
 			]));
 		});
-		sharesArea.appendChild(E('table', { 'class': 'sg-table' }, [ E('thead', {}, thead), tbody ]));
+		sharesArea.appendChild(E('div', { 'class': 'sg-table-wrap' },
+			E('table', { 'class': 'sg-table' }, [ E('thead', {}, thead), tbody ])));
 	}
 
 	sharesArea.appendChild(E('div', { 'style': 'margin-top:10px' },
@@ -809,20 +800,7 @@ function ensureTemplateFeatures(text) {
 	return t.replace(/\s*$/, '\n\n' + add.join('\n') + '\n');
 }
 
-/* TEMP DIAG */
-function sgDiag(t) {
-	var d = document.getElementById('sg-diagbox');
-	if (!d) {
-		d = document.createElement('div');
-		d.id = 'sg-diagbox';
-		d.style.cssText = 'position:fixed;bottom:0;left:0;background:#000;color:#0f0;font-size:11px;z-index:99999;padding:2px;max-width:100%;overflow:hidden';
-		document.body.appendChild(d);
-	}
-	d.textContent = t;
-}
-
 function applyAll() {
-	sgDiag('DIAG: applyAll entered');
 	/* 校验 */
 	var names = {};
 	for (var i = 0; i < SHARES.length; i++) {
@@ -915,7 +893,7 @@ function applyAll() {
 			/* 删除整个共享 section 用 remove(2参数)；删除选项用 unset(3参数) */
 			if (!keepSids[sid]) uci.remove('samba4', sid);
 		});
-		return uci.save().then(function() { sgDiag('DIAG: save done'); });
+		return uci.save();
 	});
 
 	chain = chain.then(function() {
@@ -940,15 +918,7 @@ function applyAll() {
 			params: [ 'rollback', 'timeout' ],
 			expect: { '': 0 }
 		});
-		/* TEMP DIAG */
-		sgDiag('DIAG: before-apply');
-		return callApplyPlain(false, 15).then(function(rv) {
-			sgDiag('DIAG: apply-rv=' + JSON.stringify(rv));
-			return uci.changes().then(function(ch) {
-				sgDiag('DIAG: after-changes=' + JSON.stringify(ch).slice(0, 160));
-			});
-		}).catch(function(err) {
-			sgDiag('DIAG: apply-err=' + String(err));
+		return callApplyPlain(false, 15).catch(function(err) {
 			/* 5=NOT_FOUND：会话无待应用变更（纯浏览后点保存等），不算错误 */
 			if (String(err) === '5') return;
 			throw err;
