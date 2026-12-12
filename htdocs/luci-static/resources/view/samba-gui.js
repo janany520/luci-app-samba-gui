@@ -490,6 +490,7 @@ function showShareDialog(idx) {
 		loadSharesFromUci();
 		renderSharesArea();
 		ui.hideModal();
+		saveUci();
 		notifyInfo('共享已暂存: 点击页面底部「保存并应用」后才会生效');
 	});
 
@@ -628,6 +629,7 @@ function renderSharesArea() {
 										loadSharesFromUci();
 										renderSharesArea();
 										ui.hideModal();
+										saveUci();
 										notifyInfo('删除已暂存: 点击页面底部「保存并应用」后才会生效');
 									}),
 									btn('取消', 'cbi-button', function() { ui.hideModal(); })
@@ -764,7 +766,7 @@ function addUserForm() {
 function fieldText(key, label, hint, placeholder) {
 	var inp = E('input', { 'type': 'text', 'class': 'cbi-input-text',
 		'value': GEN[key] || '', 'placeholder': placeholder || '' });
-	inp.addEventListener('input', function() { GEN[key] = this.value; genToUci(); });
+	inp.addEventListener('input', function() { GEN[key] = this.value; genToUci(); saveUciDebounced(); });
 	return E('div', { 'class': 'sg-field' }, [
 		E('label', {}, label), inp,
 		hint ? E('div', { 'class': 'sg-hint' }, hint) : E([])
@@ -777,6 +779,7 @@ function fieldFlag(key, label, hint) {
 	cb.addEventListener('change', function() {
 		GEN[key] = this.checked ? '1' : '0';
 		genToUci();
+		saveUci();
 		if (key === 'disable_auto_share' && !this.checked)
 			notifyInfo('已开启自动共享: 插入U盘/移动硬盘时会自动生成共享；已挂载但尚未共享的U盘，可点击共享目录列表中的「扫描U盘」按钮立即生成。内置存储绝不自动共享。');
 	});
@@ -790,6 +793,26 @@ function fieldFlag(key, label, hint) {
 }
 
 /* ---------------- 配置暂存（写入 UCI 会话，由页面底部总开关统一生效） ---------------- */
+
+/* 把前端暂存批量推送到 rpcd 会话（uci.save），并刷新底部「未保存的更改」指示器。
+ * ⚠ 只调 uci.set() 不够: LuCI 底部总开关看的是服务端会话增量(uci changes ubus)，
+ *   缺了 uci.save() 会出现「没有待应用的更改」 */
+var saveTimer = null;
+function saveUci() {
+	if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+	return uci.save().then(function() {
+		if (ui.changes && typeof ui.changes.init === 'function')
+			return ui.changes.init();
+	}).catch(function(e) {
+		notifyError('暂存配置失败: ' + (e.message || e));
+	});
+}
+
+/* 文本框连续输入时防抖，停止输入 600ms 后才推送 */
+function saveUciDebounced() {
+	if (saveTimer) clearTimeout(saveTimer);
+	saveTimer = setTimeout(saveUci, 600);
+}
 
 /* 幂等补齐模板中的实用功能全局参数（已有则跳过，不覆盖用户修改）。
  * 回收站参数写在 [global]，对加载了 recycle 模块的共享生效（share 未定义时回退全局）。 */
