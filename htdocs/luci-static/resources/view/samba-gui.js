@@ -3,7 +3,6 @@
 'require fs';
 'require uci';
 'require ui';
-'require rpc';
 
 /*
  * luci-app-samba-gui —— 图形化 Samba 配置
@@ -14,7 +13,10 @@
  *     访问方式（登录访问/需要账号密码/仅游客可访问）、高级选项默认折叠
  *   - 权限智能联动（只读锁定写掩码；账号方式才可选用户；落盘值强制纠正）
  *   - 内置用户管理（共享用户: 添加/删除/修改密码，成功提示可直接选用"需要账号密码"）
- *   - 自动共享外置硬盘（默认开启；「关闭自动共享外置硬盘」勾选才关闭。保存时立即扫描；热插拔由 hotplug 自动生成；内置存储绝不自动共享；已分享路径绝不重复生成）
+ *   - 自动共享外置硬盘（默认开启；「关闭自动共享外置硬盘」勾选才关闭。插入时 hotplug 自动生成；
+ *     已挂载未共享的盘可点「扫描U盘」立即生成；内置存储绝不自动共享；已分享路径绝不重复生成）
+ *   - 配置生效模型: 本页所有编辑（通用设置/共享/模板除外）只暂存到 UCI 会话，
+ *     由 LuCI 页面底部全局「保存并应用 / 强制应用 / 保存 / 重置」总开关统一生效
  *   - 共享目录列表为表格（序号/名称+U盘自动共享徽章/目录/权限/方式/掩码/允许用户/操作）
  *   - 通用设置保留原版全部选项（接口/调优/同步I/O/macOS/SMBv1/Netbios/AD DC/Winbind/模板编辑）
  *
@@ -30,7 +32,6 @@ var SHARES = [];       /* 本地共享编辑模型 */
 var GEN = {};          /* 通用设置 */
 var TEMPLATE_TEXT = '';
 var TEMPLATE_ORIG = '';   /* 页面加载时的模板基准，未变化则跳过写入（减少 Flash 磨损） */
-var AUTO_SHARE_WAS_ON = false;
 var HELPER_OK = true;
 
 var GEN_KEYS_TEXT = [ 'workgroup', 'description', 'interface' ];
@@ -456,7 +457,7 @@ function showShareDialog(idx) {
 	cbxInheritOwner.checked = model.inherit_owner;
 	cbxInheritOwner.addEventListener('change', function() { model.inherit_owner = this.checked; });
 
-	var saveBtn = btn('保存并生效', 'cbi-button cbi-button-apply important', function() {
+	var saveBtn = btn('保存', 'cbi-button cbi-button-apply important', function() {
 		var name = dName.value.trim();
 		var path = dPath.value.trim();
 		if (!validPath(path)) { notifyError('目录路径不合法'); return; }
@@ -485,9 +486,11 @@ function showShareDialog(idx) {
 		model.name = name;
 		model.path = path;
 		if (isNew) SHARES.push(model); else SHARES[idx] = model;
+		shareToUci(model);
+		loadSharesFromUci();
 		renderSharesArea();
 		ui.hideModal();
-		applyAll();
+		notifyInfo('共享已暂存: 点击页面底部「保存并应用」后才会生效');
 	});
 
 	ui.showModal(isNew ? '＋ 添加共享' : '编辑共享: ' + model.name,
@@ -621,9 +624,11 @@ function renderSharesArea() {
 								E('div', { 'class': 'sg-pathrow' }, [
 									btn('删除', 'cbi-button cbi-button-negative important', function() {
 										SHARES.splice(i, 1);
+										if (s.sid) uci.remove('samba4', s.sid);
+										loadSharesFromUci();
 										renderSharesArea();
 										ui.hideModal();
-										applyAll();
+										notifyInfo('删除已暂存: 点击页面底部「保存并应用」后才会生效');
 									}),
 									btn('取消', 'cbi-button', function() { ui.hideModal(); })
 								])
@@ -636,8 +641,19 @@ function renderSharesArea() {
 			E('table', { 'class': 'sg-table' }, [ E('thead', {}, thead), tbody ])));
 	}
 
-	sharesArea.appendChild(E('div', { 'style': 'margin-top:10px' },
-		btn('＋ 添加共享', 'cbi-button cbi-button-add important', function() { showShareDialog(-1); })));
+	sharesArea.appendChild(E('div', { 'style': 'margin-top:10px; display:flex; gap:8px; flex-wrap:wrap' }, [
+		btn('＋ 添加共享', 'cbi-button cbi-button-add important', function() { showShareDialog(-1); }),
+		btn('🔄 扫描U盘', 'cbi-button', function() {
+			callGui('autoscan').then(function() {
+				if (typeof uci.unload === 'function') uci.unload('samba4');
+				return uci.load('samba4');
+			}).then(function() {
+				loadSharesFromUci();
+				renderSharesArea();
+				notifyInfo('扫描完成: 已挂载未共享的外置存储已生成共享（直接生效）');
+			}).catch(function(e) { notifyError(e.message || e); });
+		})
+	]));
 }
 
 /* ---------------- 共享用户（账号密码） ---------------- */
@@ -748,7 +764,7 @@ function addUserForm() {
 function fieldText(key, label, hint, placeholder) {
 	var inp = E('input', { 'type': 'text', 'class': 'cbi-input-text',
 		'value': GEN[key] || '', 'placeholder': placeholder || '' });
-	inp.addEventListener('input', function() { GEN[key] = this.value; });
+	inp.addEventListener('input', function() { GEN[key] = this.value; genToUci(); });
 	return E('div', { 'class': 'sg-field' }, [
 		E('label', {}, label), inp,
 		hint ? E('div', { 'class': 'sg-hint' }, hint) : E([])
@@ -760,8 +776,9 @@ function fieldFlag(key, label, hint) {
 	cb.checked = (GEN[key] === '1');
 	cb.addEventListener('change', function() {
 		GEN[key] = this.checked ? '1' : '0';
-		if (key === 'disable_auto_share' && !this.checked && !AUTO_SHARE_WAS_ON)
-			notifyInfo('已开启自动共享: 点击「保存通用设置」后会立即扫描已挂载的U盘并生成共享；以后插入U盘也会自动生成（在共享目录列表中带蓝色「U盘自动共享」标记）。内置存储绝不自动共享。');
+		genToUci();
+		if (key === 'disable_auto_share' && !this.checked)
+			notifyInfo('已开启自动共享: 插入U盘/移动硬盘时会自动生成共享；已挂载但尚未共享的U盘，可点击共享目录列表中的「扫描U盘」按钮立即生成。内置存储绝不自动共享。');
 	});
 	return E('div', { 'class': 'sg-flag' }, [
 		cb,
@@ -772,7 +789,7 @@ function fieldFlag(key, label, hint) {
 	]);
 }
 
-/* ---------------- 应用 / 保存 ---------------- */
+/* ---------------- 配置暂存（写入 UCI 会话，由页面底部总开关统一生效） ---------------- */
 
 /* 幂等补齐模板中的实用功能全局参数（已有则跳过，不覆盖用户修改）。
  * 回收站参数写在 [global]，对加载了 recycle 模块的共享生效（share 未定义时回退全局）。 */
@@ -790,150 +807,80 @@ function ensureTemplateFeatures(text) {
 	return t.replace(/\s*$/, '\n\n' + add.join('\n') + '\n');
 }
 
-function applyAll() {
-	/* 校验 */
-	var names = {};
-	for (var i = 0; i < SHARES.length; i++) {
-		if (!validShareName(SHARES[i].name)) { notifyError('共享 ' + (i + 1) + ' 名称不合法'); return; }
-		if (names[SHARES[i].name]) { notifyError('共享名称 "%s" 重复'.format(SHARES[i].name)); return; }
-		names[SHARES[i].name] = 1;
-		if (!validPath(SHARES[i].path)) { notifyError('共享 "%s" 的路径不合法'.format(SHARES[i].name)); return; }
+function sambaSid() {
+	var sec = uci.sections('samba4', 'samba')[0];
+	if (!sec)
+		sec = { '.name': uci.add('samba4', 'samba') };
+	return sec['.name'];
+}
+
+/* 通用设置写入 UCI 会话（仅暂存，底部「保存并应用」后才提交生效） */
+function genToUci() {
+	var sid = sambaSid();
+	GEN_KEYS_TEXT.forEach(function(k) {
+		var v = (GEN[k] || '').trim();
+		if (v === '') uci.unset('samba4', sid, k);
+		else uci.set('samba4', sid, k, v);
+	});
+	GEN_KEYS_FLAG.forEach(function(k) {
+		uci.set('samba4', sid, k, GEN[k] === '1' ? '1' : '0');
+	});
+}
+
+/* 单个共享写入 UCI 会话（仅暂存）。
+ * 已存在的 section 就地更新（保留 force_root/unishare/write_list
+ * 等本界面不管的选项） */
+function shareToUci(s) {
+	var sid = s.sid;
+	var exist = uci.sections('samba4', 'sambashare').some(function(x) {
+		return x['.name'] === sid;
+	});
+	if (!sid || !exist) {
+		sid = uci.add('samba4', 'sambashare');
+		s.sid = sid;
 	}
-
-	var gBtn = document.getElementById('sg-apply-general');
-	if (gBtn) { gBtn.disabled = true; gBtn.textContent = '正在应用…'; }
-
-	var chain = Promise.resolve();
-
-	chain = chain.then(function() {
-		/* 写通用设置 */
-		var sec = uci.sections('samba4', 'samba')[0];
-		if (!sec)
-			sec = { '.name': uci.add('samba4', 'samba') };
-
-		GEN_KEYS_TEXT.forEach(function(k) {
-			var v = (GEN[k] || '').trim();
-			if (v === '') uci.unset('samba4', sec['.name'], k);
-			else uci.set('samba4', sec['.name'], k, v);
-		});
-		GEN_KEYS_FLAG.forEach(function(k) {
-			uci.set('samba4', sec['.name'], k, GEN[k] === '1' ? '1' : '0');
-		});
-
-		/* 更新共享: 已存在的 section 就地更新（保留 force_root/unishare/write_list
-		 * 等本界面不管的选项），只删除用户明确删除的共享 */
-		var exist = {};
-		uci.sections('samba4', 'sambashare').forEach(function(s) {
-			exist[s['.name']] = s;
-		});
-		var keepSids = {};
-		SHARES.forEach(function(s) {
-			var sid = s.sid;
-			if (!sid || !exist[sid]) {
-				sid = uci.add('samba4', 'sambashare');
-				s.sid = sid;
-			}
-			keepSids[sid] = 1;
-			var ro = (s.perm !== 'rw') ? 'yes' : 'no';
-			uci.set('samba4', sid, 'name', s.name);
-			uci.set('samba4', sid, 'path', s.path);
-			uci.set('samba4', sid, 'read_only', ro);
-			uci.set('samba4', sid, 'browseable', s.perm === 'ro_hidden' ? 'no' : 'yes');
-			/* 联动落盘: 只读 → 写掩码锁定（高级选项里手填的合法掩码优先） */
-			uci.set('samba4', sid, 'create_mask',
-				validMask(s.mask_c) ? s.mask_c : (ro === 'yes' ? '0444' : '0666'));
-			uci.set('samba4', sid, 'dir_mask',
-				validMask(s.mask_d) ? s.mask_d : (ro === 'yes' ? '0555' : '0777'));
-			if (s.auth === 'users') {
-				uci.set('samba4', sid, 'guest_ok', 'no');
-				uci.set('samba4', sid, 'users', s.users.join(','));
-			} else {
-				uci.set('samba4', sid, 'guest_ok', 'yes');
-				uci.set('samba4', sid, 'guest_only', s.auth === 'guest_ro' ? 'yes' : 'no');
-			}
-			/* 实用功能 */
-			var vfsArr = (s.vfs_others || []).slice();
-			if (s.recycle && vfsArr.indexOf('recycle') < 0) vfsArr.push('recycle');
-			if (vfsArr.length) uci.set('samba4', sid, 'vfs_objects', vfsArr.join(' '));
-			else uci.unset('samba4', sid, 'vfs_objects');
-			if (s.tm) {
-				uci.set('samba4', sid, 'timemachine', '1');
-				if (/^\d+$/.test(s.tm_max || ''))
-					uci.set('samba4', sid, 'timemachine_maxsize', s.tm_max);
-				else
-					uci.unset('samba4', sid, 'timemachine_maxsize');
-				/* Time Machine 依赖全局 macOS 兼容(fruit) */
-				uci.set('samba4', sec['.name'], 'macos', '1');
-			} else {
-				uci.unset('samba4', sid, 'timemachine');
-				uci.unset('samba4', sid, 'timemachine_maxsize');
-			}
-			if ((s.write_users || []).length)
-				uci.set('samba4', sid, 'write_list', s.write_users.join(','));
-			else
-				uci.unset('samba4', sid, 'write_list');
-			if (s.force_root) uci.set('samba4', sid, 'force_root', '1');
-			else uci.unset('samba4', sid, 'force_root');
-			if (s.inherit_owner) uci.set('samba4', sid, 'inherit_owner', 'yes');
-			else uci.unset('samba4', sid, 'inherit_owner');
-		});
-		Object.keys(exist).forEach(function(sid) {
-			/* 删除整个共享 section 用 remove(2参数)；删除选项用 unset(3参数) */
-			if (!keepSids[sid]) uci.remove('samba4', sid);
-		});
-		return uci.save();
-	});
-
-	chain = chain.then(function() {
-		/* 模板与基准一致（含幂等补齐后的结果）时跳过写入；必须在 reload 前落盘 */
-		var tNew = ensureTemplateFeatures(TEMPLATE_TEXT);
-		if (tNew === TEMPLATE_ORIG.replace(/\r\n/g, '\n')) return;
-		TEMPLATE_ORIG = tNew;
-		return fs.write(TEMPLATE, tNew);
-	});
-
-	chain = chain.then(function() {
-		/* rpcd 端 commit + 服务 reload。
-		 * ⚠ 不能用 CLI「uci commit」：Kwrt 24.10 的 rpcd 把会话级未提交变更
-		 * 存在 /var/run/rpcd/uci-<session>/，CLI uci 只看 /tmp/.uci，提交是空操作。
-		 * ⚠ 不用 LuCI 默认的 rollback 模式 uci.apply(15)：实测本机 rollback 模式
-		 * 会因 confirm 校验失败而 15 秒后自动回滚（config 还原、delta 复活）。
-		 * 改用 rollback:false 直接提交（uci apply 标准行为：commit + 触发服务 reload），
-		 * 无待应用变更时 rpcd 返回 NOT_FOUND(5)，视为正常跳过。 */
-		var callApplyPlain = rpc.declare({
-			object: 'uci',
-			method: 'apply',
-			params: [ 'rollback', 'timeout' ],
-			expect: { '': 0 }
-		});
-		return callApplyPlain(false, 15).catch(function(err) {
-			/* 5=NOT_FOUND：会话无待应用变更（纯浏览后点保存等），不算错误 */
-			if (String(err) === '5') return;
-			throw err;
-		});
-	});
-
-	chain = chain.then(function() {
-		/* uci.apply 已触发 samba reload；再显式 reload 一次确保模板变更也被加载 */
-		return fs.exec('/etc/init.d/samba4', [ 'reload' ]);
-	});
-
-	chain = chain.then(function() {
-		if (GEN.disable_auto_share !== '1')
-			return callGui('autoscan').then(function() {
-				return loadSharesFromUci();
-			});
-	});
-
-	chain = chain.then(function() {
-		AUTO_SHARE_WAS_ON = (GEN.disable_auto_share !== '1');
-		renderSharesArea();
-		notifyInfo('✓ 配置已保存并生效（samba 已重新加载）');
-	}).catch(function(e) {
-		notifyError('应用失败: ' + (e.message || e));
-	}).finally(function() {
-		if (gBtn) { gBtn.disabled = false; gBtn.textContent = '保存通用设置'; }
-	});
+	var ro = (s.perm !== 'rw') ? 'yes' : 'no';
+	uci.set('samba4', sid, 'name', s.name);
+	uci.set('samba4', sid, 'path', s.path);
+	uci.set('samba4', sid, 'read_only', ro);
+	uci.set('samba4', sid, 'browseable', s.perm === 'ro_hidden' ? 'no' : 'yes');
+	/* 联动落盘: 只读 → 写掩码锁定（高级选项里手填的合法掩码优先） */
+	uci.set('samba4', sid, 'create_mask',
+		validMask(s.mask_c) ? s.mask_c : (ro === 'yes' ? '0444' : '0666'));
+	uci.set('samba4', sid, 'dir_mask',
+		validMask(s.mask_d) ? s.mask_d : (ro === 'yes' ? '0555' : '0777'));
+	if (s.auth === 'users') {
+		uci.set('samba4', sid, 'guest_ok', 'no');
+		uci.set('samba4', sid, 'users', s.users.join(','));
+	} else {
+		uci.set('samba4', sid, 'guest_ok', 'yes');
+		uci.set('samba4', sid, 'guest_only', s.auth === 'guest_ro' ? 'yes' : 'no');
+	}
+	/* 实用功能 */
+	var vfsArr = (s.vfs_others || []).slice();
+	if (s.recycle && vfsArr.indexOf('recycle') < 0) vfsArr.push('recycle');
+	if (vfsArr.length) uci.set('samba4', sid, 'vfs_objects', vfsArr.join(' '));
+	else uci.unset('samba4', sid, 'vfs_objects');
+	if (s.tm) {
+		uci.set('samba4', sid, 'timemachine', '1');
+		if (/^\d+$/.test(s.tm_max || ''))
+			uci.set('samba4', sid, 'timemachine_maxsize', s.tm_max);
+		else
+			uci.unset('samba4', sid, 'timemachine_maxsize');
+		/* Time Machine 依赖全局 macOS 兼容(fruit) */
+		uci.set('samba4', sambaSid(), 'macos', '1');
+	} else {
+		uci.unset('samba4', sid, 'timemachine');
+		uci.unset('samba4', sid, 'timemachine_maxsize');
+	}
+	if ((s.write_users || []).length)
+		uci.set('samba4', sid, 'write_list', s.write_users.join(','));
+	else
+		uci.unset('samba4', sid, 'write_list');
+	if (s.force_root) uci.set('samba4', sid, 'force_root', '1');
+	else uci.unset('samba4', sid, 'force_root');
+	if (s.inherit_owner) uci.set('samba4', sid, 'inherit_owner', 'yes');
+	else uci.unset('samba4', sid, 'inherit_owner');
 }
 
 /* ---------------- 数据加载 ---------------- */
@@ -1007,7 +954,6 @@ function loadGenFromUci() {
 			TEMPLATE_ORIG = TEMPLATE_TEXT;
 			loadGenFromUci();
 			loadSharesFromUci();
-			AUTO_SHARE_WAS_ON = (GEN.disable_auto_share !== '1');
 		});
 	},
 
@@ -1028,11 +974,8 @@ function loadGenFromUci() {
 				fieldFlag('disable_ad_dc', '禁用 AD 域控制器', null),
 				fieldFlag('disable_winbind', '禁用 Winbind', null)
 			]),
-			E('div', { 'style': 'margin-top:10px' }, (function() {
-				var b = btn('保存通用设置', 'cbi-button cbi-button-apply important', function() { applyAll(); });
-				b.id = 'sg-apply-general';
-				return b;
-			})())
+			E('div', { 'class': 'sg-hint', 'style': 'margin-top:10px' },
+				'以上修改仅暂存，点击页面底部「保存并应用」后统一生效；「重置」可放弃未应用的修改。')
 		]);
 		var generalCard = E('details', { 'class': 'sg-card' }, [
 			E('summary', {}, E('h3', {}, '通用设置（不常用）')),
@@ -1064,7 +1007,7 @@ function loadGenFromUci() {
 		var shareCard = E('div', { 'class': 'sg-card' }, [
 			E('h3', {}, '共享目录列表'),
 			E('div', { 'class': 'sg-hint' },
-				'每个共享可点选「访问权限（读写/只读/隐藏）」与「访问方式（登录访问/需要账号密码/仅游客）」，权限会自动联动；带蓝色「U盘自动共享」标记的是外置存储共享。'),
+				'每个共享可点选「访问权限（读写/只读/隐藏）」与「访问方式（登录访问/需要账号密码/仅游客）」，权限会自动联动；带蓝色「U盘自动共享」标记的是外置存储共享。编辑/添加/删除共享仅暂存，需点击页面底部「保存并应用」才会生效。'),
 			sharesArea
 		]);
 
@@ -1081,8 +1024,25 @@ function loadGenFromUci() {
 			E('summary', {}, E('h3', {}, '编辑模板（不常用）')),
 			E('div', { 'style': 'margin-top:10px' }, [
 				E('div', { 'class': 'sg-hint' },
-					'这是生成 /etc/samba/smb.conf 所用的模板文件。竖线包裹的值（如 |workgroup|）不要修改，它们由「通用设置」自动填充。'),
-				tmplArea
+					'这是生成 /etc/samba/smb.conf 所用的模板文件。竖线包裹的值（如 |workgroup|）不要修改，它们由「通用设置」自动填充。模板是独立文件、不走 UCI 暂存，修改后点「保存模板」单独写入并重载 samba。'),
+				tmplArea,
+				E('div', { 'style': 'margin-top:8px' },
+					btn('保存模板', 'cbi-button cbi-button-apply important', function() {
+						var tNew = ensureTemplateFeatures(TEMPLATE_TEXT);
+						if (tNew === TEMPLATE_ORIG.replace(/\r\n/g, '\n')) {
+							notifyInfo('模板无变化，跳过写入（减少 Flash 磨损）');
+							return;
+						}
+						fs.write(TEMPLATE, tNew).then(function() {
+							TEMPLATE_TEXT = tNew;
+							TEMPLATE_ORIG = tNew;
+							return fs.exec('/etc/init.d/samba4', [ 'reload' ]);
+						}).then(function() {
+							notifyInfo('✓ 模板已保存，samba 已重载');
+						}).catch(function(e) {
+							notifyError('模板保存失败: ' + (e.message || e));
+						});
+					}))
 			])
 		]);
 
